@@ -3,16 +3,17 @@
 entrypoints:
   cluster: clustering_OPTICS.py
 
-# common code
+# Boilerplate `sync` source (stage schemas; the CLI itself is obkit).
 # `pixi run -e dev sync` (from this module root) refreshes it.
 templates:
   repo: https://github.com/omni-scrna/boilerplate
-  ref: main
+  ref: api-0.8.0       # --output id=PATH (api 0.8); back to main once merged
   lang: python
 
-# benchmark(s) this module works with
+# Benchmark(s) that this module plugs into; `sync` vendors each one's schema/ dir into
+# src/common/schema/. Tracking the api-0.8.0 plan branch for now.
 benchmarks:
   - name: split-stages
     repo: https://github.com/omni-scrna/split-stages-plan
     plan: benchmark_conda.yaml
-    ref: embed-gen
+    ref: api-0.8.0

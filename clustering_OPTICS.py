@@ -19,7 +19,8 @@ instead of the neighbors bundle, and lets scikit-learn build its own neighbor
 search using whichever algorithm is selected.
 
 Output:
-  {output_dir}/{name}_clusters.tsv — cell_id<TAB>cluster
+  clusters_embedding_tsv — cell_id<TAB>cluster, written to the path given as
+  --output clusters_embedding_tsv=PATH (omnibenchmark api 0.8)
 
 Density-based clustering can leave points unassigned: cluster "-1" means
 noise/outlier, a point that never became a core point or fell in the
@@ -46,64 +47,60 @@ Cluster extraction (--cluster_method)
 OPTICS itself only produces a reachability ordering; one of two methods
 turns that ordering into actual cluster labels:
 
-  xi      (default) cuts the ordering at steep drops in reachability
-          distance, governed by --xi; handles clusters of varying
-          density, which is the main reason to pick OPTICS over DBSCAN
-  dbscan  cuts the ordering at a single flat --eps threshold, recovering
-          plain DBSCAN's behavior (uniform density assumption)
+  xi      cuts the ordering at steep drops in reachability distance,
+          governed by --xi; handles clusters of varying density, which is
+          the main reason to pick OPTICS over DBSCAN
+
+Only xi is offered. scikit-learn's other method, dbscan, cuts at a flat eps
+that would need its own required param (and max_eps with it); neither is in
+the plan, so both were dropped with the api 0.8 port (params have no
+defaults). max_eps is left at scikit-learn's inf (consider all points).
 """
 
 from __future__ import annotations
 
-import argparse
 import logging
 import sys
 from pathlib import Path
 
 import polars as pl
+from obkit import cli
 from sklearn.cluster import OPTICS
 
-sys.path.insert(0, str(Path(__file__).parent / "src"))
-from common import cli  # noqa: E402
+sys.path.insert(0, str(Path(__file__).parent / "src"))  # module-local readers
 from readers import read_embedding  # noqa: E402
 
 log = logging.getLogger(__name__)
 
 
 def parse_args():
-    # We own the parser; src/common/cli injects the shared contract (base args + the
-    # `CLUST-E` stage I/O from common/schema). This module's method params are
-    # hand-rolled below, so the whole CLI stays visible here.
-    p = argparse.ArgumentParser(description="OPTICS clustering module (scikit-learn-backed)")
-    cli.add_base_args(p)              # --output_dir, --name
-    cli.add_stage_args(p, "CLUST-E")  # --embedding_tsv
-    p.add_argument("--min_samples", type=int, required=True,
-                   help="Points needed in a neighborhood for a point to be a core point "
-                        "(same role as DBSCAN's min_pts); higher = fewer, denser clusters")
-    p.add_argument("--algorithm", choices=["ball_tree", "kd_tree", "brute"],
-                   required=True, help="Nearest-neighbor search backend — see module docstring")
-    p.add_argument("--metric", type=str,
-                   help="Distance metric for neighbor search, e.g. ‘cityblock’, ‘cosine’, ‘euclidean’, ‘l1’, ‘l2’, ‘manhattan’ ")
-    p.add_argument("--max_eps", type=float, default=float("inf"),
-                   help="Max neighborhood radius considered when expanding from a point; "
-                        "inf (default) considers all points, a finite value speeds up "
-                        "large datasets at the cost of ignoring farther relationships")
-    p.add_argument("--cluster_method", choices=["xi", "dbscan"], default="xi",
-                   help="How to cut the reachability ordering into clusters — see module docstring")
-    p.add_argument("--xi", type=float, default=0.05,
-                   help="Steepness threshold for the xi cluster-extraction method "
-                        "(ignored when --cluster_method dbscan)")
-    p.add_argument("--eps", type=float, default=None,
-                   help="Flat reachability cutoff for the dbscan cluster-extraction method; "
-                        "defaults to --max_eps if unset (ignored when --cluster_method xi)")
-    p.add_argument("--random_seed", type=int, required=True,
-                   help="Kept for interface parity with the other clustering entrypoints; "
-                        "OPTICS has no random component so this value is accepted but unused")
-    return p.parse_args()
+    # Inputs from the CLUST_E stage schema (--embedding_tsv). Params have no
+    # defaults: the plan passes all of them.
+    #   min_samples     points needed in a neighborhood for a core point (DBSCAN's
+    #                   min_pts); higher = fewer, denser clusters
+    #   algorithm       nearest-neighbor search backend, see module docstring
+    #   metric          distance for the neighbor search, e.g. euclidean, manhattan,
+    #                   cosine (cosine needs algorithm=brute)
+    #   cluster_method  how to cut the reachability ordering; only xi, see docstring
+    #   xi              steepness threshold for xi extraction
+    #   random_seed     interface parity with the other clustering entrypoints;
+    #                   OPTICS has no random component, so it is accepted but unused
+    return (
+        cli.schema("src/common/schema/CLUST_E.json")
+        .params(
+            min_samples=int,
+            algorithm=cli.param(str, choices=["ball_tree", "kd_tree", "brute"]),
+            metric=str,
+            cluster_method=cli.param(str, choices=["xi"]),
+            xi=float,
+            random_seed=int,
+        )
+        .outputs("clusters_embedding_tsv")
+        .parse()
+    )
 
 
-def cluster_optics(matrix, min_samples, algorithm, metric, max_eps,
-                    cluster_method, xi, eps):
+def cluster_optics(matrix, min_samples, algorithm, metric, cluster_method, xi):
     """Run scikit-learn's OPTICS over a dense (n_cells, n_pcs) embedding matrix.
 
     Returns cluster labels as strings, one per row of `matrix`, in the same
@@ -113,10 +110,8 @@ def cluster_optics(matrix, min_samples, algorithm, metric, max_eps,
         min_samples=min_samples,
         algorithm=algorithm,
         metric=metric,
-        max_eps=max_eps,
         cluster_method=cluster_method,
         xi=xi,
-        eps=eps,
     )
     labels = model.fit_predict(matrix)
     return [str(label) for label in labels]
@@ -127,19 +122,19 @@ def main():
                         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
     print(f"Full command: {' '.join(sys.argv)}")
     args = parse_args()
-    for k in ("output_dir", "name", "embedding_tsv", "min_samples", "algorithm", "metric",
-              "max_eps", "cluster_method", "xi", "eps", "random_seed"):
-        print(f"  {k}: {getattr(args, k)}")
-
-    Path(args.output_dir).mkdir(parents=True, exist_ok=True)
+    for k, v in vars(args).items():
+        if k != "outputs":
+            print(f"  {k}: {v}")
+    for oid, path in args.outputs.items():
+        print(f"  output {oid}: {path}")
 
     matrix, cell_ids = read_embedding(args.embedding_tsv)
     labels = cluster_optics(
-        matrix, args.min_samples, args.algorithm, args.metric, args.max_eps,
-        args.cluster_method, args.xi, args.eps,
+        matrix, args.min_samples, args.algorithm, args.metric,
+        args.cluster_method, args.xi,
     )
 
-    out = Path(args.output_dir) / f"{args.name}_clusters.tsv"
+    out = args.outputs["clusters_embedding_tsv"]
     pl.DataFrame({"cell_id": cell_ids, "cluster": labels}).write_csv(out, separator="\t")
     print(f"  wrote: {out}")
 
