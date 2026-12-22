@@ -42,16 +42,19 @@ reachability ordering; --algorithm picks how those queries are answered:
              and the only option for exotic/non-metric distances the
              tree structures can't index
 
-Cluster extraction (--cluster_method)
---------------------------------------
+Cluster extraction (--flavor)
+-----------------------------
 OPTICS itself only produces a reachability ordering; one of two methods
-turns that ordering into actual cluster labels:
+turns that ordering into actual cluster labels. --flavor names the method,
+in the same namespace as the other CLUST_E modules (kmeans, hdbscan, dbscan),
+and maps to scikit-learn's cluster_method:
 
-  xi      cuts the ordering at steep drops in reachability distance,
-          governed by --xi; handles clusters of varying density, which is
-          the main reason to pick OPTICS over DBSCAN
+  optics_xi  (cluster_method="xi") cuts the ordering at steep drops in
+             reachability distance, governed by --xi; handles clusters of
+             varying density, which is the main reason to pick OPTICS over
+             DBSCAN
 
-Only xi is offered. scikit-learn's other method, dbscan, cuts at a flat eps
+Only optics_xi is offered. scikit-learn's other method, dbscan, cuts at a flat eps
 that would need its own required param (and max_eps with it); neither is in
 the plan, so both were dropped with the api 0.8 port (params have no
 defaults). max_eps is left at scikit-learn's inf (consider all points).
@@ -72,6 +75,9 @@ from readers import read_embedding  # noqa: E402
 
 log = logging.getLogger(__name__)
 
+# --flavor -> scikit-learn OPTICS cluster_method
+FLAVOR_CLUSTER_METHOD = {"optics_xi": "xi"}
+
 
 def parse_args():
     # Inputs from the CLUST_E stage schema (--embedding_tsv). Params have no
@@ -81,7 +87,8 @@ def parse_args():
     #   algorithm       nearest-neighbor search backend, see module docstring
     #   metric          distance for the neighbor search, e.g. euclidean, manhattan,
     #                   cosine (cosine needs algorithm=brute)
-    #   cluster_method  how to cut the reachability ordering; only xi, see docstring
+    #   flavor          how to cut the reachability ordering; only optics_xi
+    #                   (scikit-learn cluster_method="xi"), see docstring
     #   xi              steepness threshold for xi extraction
     #   random_seed     interface parity with the other clustering entrypoints;
     #                   OPTICS has no random component, so it is accepted but unused
@@ -91,7 +98,7 @@ def parse_args():
             min_samples=int,
             algorithm=cli.param(str, choices=["ball_tree", "kd_tree", "brute"]),
             metric=str,
-            cluster_method=cli.param(str, choices=["xi"]),
+            flavor=cli.param(str, choices=list(FLAVOR_CLUSTER_METHOD)),
             xi=float,
             random_seed=int,
         )
@@ -131,7 +138,7 @@ def main():
     matrix, cell_ids = read_embedding(args.embedding_tsv)
     labels = cluster_optics(
         matrix, args.min_samples, args.algorithm, args.metric,
-        args.cluster_method, args.xi,
+        FLAVOR_CLUSTER_METHOD[args.flavor], args.xi,
     )
 
     out = args.outputs["clusters_embedding_tsv"]

@@ -16,7 +16,7 @@ python clustering_OPTICS.py \
   --min_samples 10 \
   --algorithm ball_tree \
   --metric euclidean \
-  --cluster_method xi \
+  --flavor optics_xi \
   --xi 0.05 \
   --random_seed 42 \
   --output clusters_embedding_tsv=out/cluster_optics_clusters.tsv
@@ -42,7 +42,7 @@ No defaults; the plan passes all of them (`cluster_optics`).
 | `min_samples`    | points in a neighborhood for a core point | 10, 30, 50 |
 | `algorithm`      | neighbor search: `ball_tree`, `kd_tree`, `brute` | all three (brute only for cosine) |
 | `metric`         | distance for the neighbor search | euclidean, manhattan, cosine |
-| `cluster_method` | reachability cut; only `xi` | xi |
+| `flavor`         | reachability cut; only `optics_xi` (scikit-learn `cluster_method="xi"`) | optics_xi |
 | `xi`             | steepness threshold for xi | 0.05 |
 | `random_seed`    | accepted for parity, unused (OPTICS is deterministic) | 42 |
 
