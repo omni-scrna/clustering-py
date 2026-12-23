@@ -18,7 +18,6 @@ python clustering_OPTICS.py \
   --metric euclidean \
   --flavor optics_xi \
   --xi 0.05 \
-  --random_seed 42 \
   --output clusters_embedding_tsv=out/cluster_optics_clusters.tsv
 ```
 
@@ -44,7 +43,6 @@ No defaults; the plan passes all of them (`cluster_optics`).
 | `metric`         | distance for the neighbor search | euclidean, manhattan, cosine |
 | `flavor`         | reachability cut; only `optics_xi` (scikit-learn `cluster_method="xi"`) | optics_xi |
 | `xi`             | steepness threshold for xi | 0.05 |
-| `random_seed`    | accepted for parity, unused (OPTICS is deterministic) | 42 |
 
 ## Citation
 

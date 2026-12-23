@@ -90,8 +90,8 @@ def parse_args():
     #   flavor          how to cut the reachability ordering; only optics_xi
     #                   (scikit-learn cluster_method="xi"), see docstring
     #   xi              steepness threshold for xi extraction
-    #   random_seed     interface parity with the other clustering entrypoints;
-    #                   OPTICS has no random component, so it is accepted but unused
+    # No random_seed: OPTICS is deterministic, and a seed it cannot use would
+    # suggest the run is seed-controlled.
     return (
         cli.schema("src/common/schema/CLUST_E.json")
         .params(
@@ -100,7 +100,6 @@ def parse_args():
             metric=str,
             flavor=cli.param(str, choices=list(FLAVOR_CLUSTER_METHOD)),
             xi=float,
-            random_seed=int,
         )
         .outputs("clusters_embedding_tsv")
         .parse()
